@@ -1,1 +1,548 @@
-# ura667
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Рисо — Концерт Рекламщиков</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0a0a12; }
+  body {
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Courier New', monospace;
+    image-rendering:pixelated;
+  }
+  #stage {
+    position:relative;
+    width:100vw; height:100vh;
+    background:#14142a;
+    overflow:hidden;
+    cursor:crosshair;
+  }
+  canvas { position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; }
+  #ui {
+    position:absolute; inset:0; pointer-events:none;
+    display:flex; flex-direction:column; justify-content:space-between;
+    padding:12px;
+  }
+  .poster-row {
+    display:flex; justify-content:center; gap:24px; flex-wrap:wrap;
+  }
+  .poster {
+    background:#f4e9c8;
+    color:#1a1a1a;
+    border:4px solid #1a1a1a;
+    box-shadow:6px 6px 0 #000;
+    padding:8px 14px;
+    text-align:center;
+    font-weight:bold;
+    letter-spacing:1px;
+    text-transform:uppercase;
+    transform:rotate(-2deg);
+  }
+  .poster:nth-child(2){ transform:rotate(1.5deg); background:#ffd9e8; }
+  .poster:nth-child(3){ transform:rotate(-1deg); background:#c8f4ff; }
+  .poster .big { font-size:clamp(14px,2.2vw,26px); display:block; }
+  .poster .small { font-size:clamp(9px,1.1vw,13px); opacity:.8; display:block; margin-top:4px; }
+  .hud {
+    text-align:center;
+    color:#9ef;
+    font-size:clamp(10px,1.2vw,15px);
+    text-shadow:0 0 6px #0ff8;
+    letter-spacing:2px;
+    background:#0008;
+    padding:6px 10px;
+    border:2px solid #234;
+    align-self:center;
+  }
+  .hud b { color:#ff6; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="ui">
+    <div class="poster-row">
+      <div class="poster"><span class="big">Рисо</span><span class="small">представляет</span></div>
+      <div class="poster"><span class="big">Концерт Рекламщиков</span><span class="small">лучший концерт</span></div>
+      <div class="poster"><span class="big">18.12.2026</span><span class="small">приходи</span></div>
+    </div>
+    <div class="hud">🎤 <b>ЛЫСЫЙ ГОСТЬ</b> ПОЁТ · ДИДЖЕИ СМЕЮТСЯ · ЗАЛ ВОЛНУЕТСЯ</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H, S; // S = pixel scale
+function resize(){
+  const dpr = 1;
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = W; canvas.height = H;
+  S = Math.max(2, Math.floor(Math.min(W,H)/260));
+}
+window.addEventListener('resize', resize); resize();
+
+// ---------- helpers ----------
+function px(x,y,w,h,color){
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x)*S, Math.round(y)*S, Math.round(w)*S, Math.round(h)*S);
+}
+function pxr(x,y,w,h,color){ // rect in pixels relative to S
+  ctx.fillStyle=color;
+  ctx.fillRect(x*S,y*S,w*S,h*S);
+}
+const rand = (a,b)=> a + Math.random()*(b-a);
+
+// ---------- WORLD (in "pixel units") ----------
+// We draw in a virtual grid of about 320x180 scaled by S.
+const VW = 320, VH = 180;
+
+// audience members
+const audience = [];
+for(let row=0; row<5; row++){
+  const y = 128 + row*10;
+  const count = 16 - row*1;
+  for(let i=0;i<count;i++){
+    audience.push({
+      x: 12 + i*(296/count) + rand(-1,1),
+      y: y + rand(-1,1),
+      row,
+      state:'sit', // sit, shout, tomato, angry
+      timer: rand(2,14),
+      face: Math.random()<0.5?0:1,
+      color: ['#c94','#3a7','#a6c','#e66','#59d','#d9a'][Math.floor(Math.random()*6)]
+    });
+  }
+}
+
+// tomatoes flying
+const tomatoes = [];
+// speech bubbles
+const bubbles = [];
+
+// counters
+let time = 0;
+
+// ---------- DRAW FUNCTIONS ----------
+function drawBackground(){
+  // dark venue
+  pxr(0,0,VW,VH,'#0d0d1a');
+  // back wall gradient-ish bands
+  for(let i=0;i<40;i++){
+    pxr(0, i*4, VW, 4, `rgb(${18+i},${18+i*0.4},${40+i*0.6})`);
+  }
+  // stage floor
+  pxr(0, 96, VW, 8, '#5a3a22');
+  pxr(0, 100, VW, 4, '#3a2414');
+  // stage front edge
+  pxr(0, 94, VW, 2, '#8a5a32');
+  // curtains left/right
+  for(let i=0;i<10;i++){
+    pxr(i*2, 0, 2, 96,
+
+
+'#7a1020');
+    pxr(VW-20+i*2, 0, 2, 96, '#7a1020');
+  }
+  // curtain valance
+  for(let i=0;i<VW;i+=6){
+    pxr(i, 0, 4, 14, '#8a1424');
+    pxr(i, 14, 4, 4, '#6a0c1a');
+  }
+  // stage lights (little cones)
+  const lightColors = ['#ff4','#4ff','#f4f','#4f4'];
+  for(let i=0;i<4;i++){
+    const lx = 60 + i*60;
+    ctx.save();
+    ctx.globalAlpha = 0.08 + 0.04*Math.sin(time*2+i);
+    ctx.fillStyle = lightColors[i];
+    ctx.beginPath();
+    ctx.moveTo(lx*S, 16*S);
+    ctx.lineTo((lx-30)*S, 94*S);
+    ctx.lineTo((lx+30)*S, 94*S);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    pxr(lx-2, 12, 4, 5, '#333');
+  }
+}
+
+function drawPosters(){
+  // drawn on the wall above stage
+  const posters = [
+    {x:36,y:22,w:44,h:30,bg:'#f4e9c8',t1:'РИСО',t2:''},
+    {x:88,y:22,w:64,h:30,bg:'#ffd9e8',t1:'КОНЦЕРТ',t2:'РЕКЛАМЩИКОВ'},
+    {x:160,y:22,w:52,h:30,bg:'#c8f4ff',t1:'ЛУЧШИЙ',t2:'18.12.2026'}
+  ];
+  posters.forEach(p=>{
+    pxr(p.x,p.y,p.w,p.h,p.bg);
+    pxr(p.x,p.y,p.w,2,'#1a1a1a');
+    pxr(p.x,p.y+p.h-2,p.w,2,'#1a1a1a');
+    pxr(p.x,p.y,2,p.h,'#1a1a1a');
+    pxr(p.x+p.w-2,p.y,2,p.h,'#1a1a1a');
+    // text (tiny pixels via canvas text)
+    ctx.fillStyle='#1a1a1a';
+    ctx.textAlign='center';
+    ctx.font = `bold ${Math.max(4,Math.round(5*S/2))}px "Courier New"`;
+    ctx.textBaseline='middle';
+    ctx.fillText(p.t1, (p.x+p.w/2)*S, (p.y+p.h*0.36)*S);
+    if(p.t2){
+      ctx.font = `bold ${Math.max(3,Math.round(3.4*S/2))}px "Courier New"`;
+      ctx.fillText(p.t2, (p.x+p.w/2)*S, (p.y+p.h*0.68)*S);
+    }
+  });
+}
+
+function drawDJ(){
+  // DJ booth left side of stage
+  const bx=14, by=66, bw=58, bh=30;
+  pxr(bx,by+bh-6,bw,6,'#222');          // table
+  pxr(bx,by+bh-8,bw,2,'#444');
+  // turntables
+  pxr(bx+6,by+bh-14,12,6,'#111');
+  pxr(bx+8,by+bh-13,8,4,'#333');
+  pxr(bx+bw-20,by+bh-14,12,6,'#111');
+  pxr(bx+bw-18,by+bh-13,8,4,'#333');
+  // speakers
+  pxr(bx-2,by+bh-22,8,22,'#0a0a0a');
+  pxr(bx+bw-6,by+bh-22,8,22,'#0a0a0a');
+  pxr(bx,by+bh-18,4,4,'#555');
+  pxr(bx+bw-2,by+bh-18,4,4,'#555');
+  // two DJs behind booth, laughing
+  drawDjGuy(bx+12, by+4, 0);
+  drawDjGuy(bx+34, by+2, 1);
+}
+
+function drawDjGuy(x,y,phase){
+  const laugh = Math.abs(Math.sin(time*8 + phase*1.7));
+  const bob = Math.round(Math.sin(time*8+phase)*1.5);
+  const hy = y + bob;
+  // body
+  pxr(x, hy+8, 12, 14, phase? '#2a4a6a':'#6a2a4a');
+  // head
+  pxr(x+1, hy, 10, 10, '#e8b088');
+  // hair (spiky)
+  pxr(x+1, hy-2, 10, 2, phase?'#111':'#4a2a10');
+  pxr(x+2, hy-3, 2, 2, phase?'#111':'#4a2a10');
+  pxr(x+7, hy-3, 2, 2, phase?'#111':'#4a2a10');
+  // eyes (squinting from laugh)
+  if(laugh > 0.4){
+    pxr(x+3, hy+4, 2, 1, '#222');
+    pxr(x+7, hy+4, 2, 1, '#222');
+  } else {
+    pxr(x+3, hy+4, 2, 2, '#222');
+    pxr(x+7, hy+4, 2, 2, '#222');
+  }
+  // big laughing mouth
+  const mw = 3 + Math.round(laugh*4);
+  pxr(x+ (12-mw)/2, hy+7, mw, 2, '#5a1a1a');
+  if(laugh>0.6) pxr(x+(12-mw)/2, hy+8, mw, 1, '#fff');
+  // arms flailing
+  const armY = hy+10 + Math.round(Math.sin(time*6+phase)*2);
+  pxr(x-3, armY, 4, 2, '#e8b088');
+  pxr(x+11, armY, 4, 2, '#e8b088');
+}
+
+function drawSinger(){
+  // Лысый гость — центр сцены
+  const cx = 160, baseY = 62;
+  const sway = Math.round(Math.sin(time*2)*2);
+  const x = cx + sway;
+  // shadow
+  pxr(cx-14, 92, 28, 3, '#0006');
+
+  // blue jeans
+  pxr(x-8, baseY+30, 16, 16, '#2a4a8a');
+  pxr(x-8, baseY+44, 7, 10, '#2a4a8a');
+  pxr(x+1, baseY+44, 7, 10, '#2a4a8a');
+  // shoes
+  pxr(x-9, baseY+54, 9, 3, '#222');
+  pxr(x+1, baseY+54, 9, 3, '#222');
+
+  // white shirt
+  pxr(x-9, baseY+12, 18, 20, '#f4f4f4');
+  pxr(x-9, baseY+12, 18, 2, '#ddd');
+  // shirt buttons
+  pxr(x-1, baseY+16, 2, 2, '#bbb');
+  pxr(x-1, baseY+22, 2, 2, '#bbb');
+  pxr(x-1, baseY+28, 2, 2, '#bbb');
+
+  // blue mesh / сетка (голубой мешур) over shirt — semi transparent grid
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  for(let gy=baseY+13; gy<baseY+32; gy+=3){
+    pxr(x-9, gy, 18, 1, '#5ac8ff');
+  }
+  for(let gx=x-9; gx<x+9; gx+=3){
+    pxr(gx, baseY+13, 1, 19, '#5ac8ff');
+  }
+  ctx.restore();
+
+  // arms (singing gesture)
+  const armLift = Math.sin(time*3)*3;
+  pxr(x-13, baseY+16+Math.r
+
+
+ound(armLift), 4, 12, '#f4f4f4'); // left sleeve
+  pxr(x-13, baseY+28+Math.round(armLift), 4, 6, '#e8b088');  // left hand
+  pxr(x+9, baseY+16-Math.round(armLift), 4, 12, '#f4f4f4');  // right sleeve
+  pxr(x+9, baseY+28-Math.round(armLift), 4, 6, '#e8b088');   // right hand
+
+  // head (bald, shiny)
+  pxr(x-6, baseY-4, 12, 14, '#e8b088');
+  // shiny highlight on bald head
+  pxr(x-4, baseY-3, 4, 3, '#ffd8b0');
+  pxr(x-3, baseY-4, 2, 2, '#fff2d8');
+
+  // glasses
+  pxr(x-6, baseY+2, 5, 4, '#111');
+  pxr(x+1, baseY+2, 5, 4, '#111');
+  pxr(x-5, baseY+3, 3, 2, '#9ef');
+  pxr(x+2, baseY+3, 3, 2, '#9ef');
+  pxr(x-1, baseY+3, 2, 1, '#111'); // bridge
+
+  // mouth singing
+  const open = 1 + Math.round(Math.abs(Math.sin(time*5))*3);
+  pxr(x-2, baseY+8, 4, open, '#5a1a1a');
+
+  // microphone
+  pxr(x+11, baseY+22-Math.round(armLift), 2, 8, '#333');
+  pxr(x+10, baseY+20-Math.round(armLift), 4, 4, '#666');
+
+  // singing notes
+  for(let i=0;i<3;i++){
+    const ny = baseY - 10 - ((time*18 + i*20) % 30);
+    const nx = x + 16 + i*6 + Math.sin(time*3+i)*3;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - (baseY-10-ny)/30);
+    ctx.fillStyle = '#ffe066';
+    ctx.font = `bold ${Math.max(6,Math.round(6*S/2))}px "Courier New"`;
+    ctx.fillText('♪', nx*S, ny*S);
+    ctx.restore();
+  }
+}
+
+function drawAudience(){
+  audience.forEach(a=>{
+    const bobbing = (a.state==='shout'||a.state==='tomato') ? Math.sin(time*10+a.x)*2 : 0;
+    const y = a.y + bobbing;
+    const bodyColor = a.color;
+    // head
+    pxr(a.x, y-8, 8, 8, '#e8b088');
+    // hair
+    pxr(a.x, y-10, 8, 2, a.face? '#2a1a0a':'#6a3a1a');
+    // body
+    pxr(a.x-1, y, 10, 10, bodyColor);
+    // arms if shouting or tomato
+    if(a.state==='shout' || a.state==='tomato'){
+      pxr(a.x-3, y-4, 3, 6, '#e8b088');
+      pxr(a.x+8, y-4, 3, 6, '#e8b088');
+    }
+    // angry face overlay
+    if(a.state==='angry'){
+      // angry red tint
+      pxr(a.x, y-8, 8, 8, '#e88a7a');
+      // angry eyebrows
+      pxr(a.x+1, y-7, 2, 1, '#111');
+      pxr(a.x+5, y-7, 2, 1, '#111');
+      // frown
+      pxr(a.x+2, y-2, 4, 1, '#7a2a2a');
+      // little anger mark
+      ctx.fillStyle='#ff3030';
+      ctx.font=`bold ${Math.max(5,Math.round(5*S/2))}px "Courier New"`;
+      ctx.fillText('💢', (a.x+9)*S, (y-10)*S);
+    }
+  });
+}
+
+function drawTomatoes(){
+  tomatoes.forEach(t=>{
+    // tomato
+    pxr(t.x, t.y, 4, 4, '#e0302a');
+    pxr(t.x+1, t.y-1, 2, 1, '#2a8a2a'); // stem
+    pxr(t.x, t.y+1, 1, 1, '#a01a14'); // shadow
+  });
+}
+
+function drawBubbles(){
+  bubbles.forEach(b=>{
+    const alpha = Math.min(1, b.life/20);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // box
+    pxr(b.x-2, b.y-6, b.text.length*3.4+6, 10, '#fff');
+    pxr(b.x-2, b.y-6, b.text.length*3.4+6, 2, '#ccc');
+    // tail
+    pxr(b.x+4, b.y+4, 3, 3, '#fff');
+    // text
+    ctx.fillStyle = b.color || '#111';
+    ctx.font = `bold ${Math.max(4,Math.round(4.2*S/2))}px "Courier New"`;
+    ctx.textAlign='left';
+    ctx.textBaseline='middle';
+    ctx.fillText(b.text, (b.x+1)*S, (b.y-1)*S);
+    ctx.restore();
+  });
+}
+
+// ---------- UPDATE LOGIC ----------
+function update(dt){
+  time += dt;
+
+  // audience state machine
+  audience.forEach(a=>{
+    a.timer -= dt;
+    if(a.timer <= 0){
+      const r = Math.random();
+      if(a.state === 'sit'){
+        if(r < 0.22){
+          a.state = 'shout';
+          a.timer = 3.5;
+          bubbles.push({
+            x: a.x-8, y: a.y-24,
+            text: 'ЛУЧШИЙ КОНЦЕРТ!',
+            color:'#0a6',
+            life: 70
+          });
+        } else if(r < 0.42){
+          a.state = 'tomato';
+          a.timer = 2.5;
+          // throw tomato
+          tomatoes.push({
+            x: a.x+3, y: a.y-6,
+            vx: (160 - a.x)*0.025 + rand(-0.4,0.4),
+            vy: -rand(1.0,1.6),
+            targetX: 160, targetY: 70
+          });
+          bubbles.push({
+            x: a.x-14, y: a.y-26,
+            text: 'ЭТО ОЧЕНЬ ПЛОХО!',
+            color:'#c00',
+            life: 60
+          });
+        } else if(r < 0.62){
+          a.state = 'angry';
+          a.timer = 4;
+        }
+      }
+      // reset
+      if(a.ti
+B.life — Co-working in Riyadh
+B.life — Co-working in Riyadh
+b.life
+
+
+mer <= 0){
+        if(a.state === 'angry' || a.state === 'sit'){
+          a.state = 'sit';
+          a.timer = rand(4,14);
+        }
+      }
+    } else {
+      // countdown for active states
+      if(a.state !== 'sit' && a.timer <= 0){
+        a.state='sit';
+        a.timer = rand(4,14);
+      }
+    }
+  });
+
+  // tomatoes physics
+  for(let i=tomatoes.length-1;i>=0;i--){
+    const t = tomatoes[i];
+    t.x += t.vx * dt * 60;
+    t.y += t.vy * dt * 60;
+    t.vy += 0.35 * dt * 60;
+    if(t.y > 92 && t.x > 140 && t.x < 185){
+      // hit stage area — splat
+      t.splat = 30;
+      if(t.y > 94){ t.y = 94; t.vy = 0; t.vx = 0; t.splatTimer = 18; }
+    }
+    if(t.splatTimer !== undefined){
+      t.splatTimer -= dt*60;
+      if(t.splatTimer <= 0) tomatoes.splice(i,1);
+    } else if(t.y > VH + 10 || t.x < -10 || t.x > VW+10){
+      tomatoes.splice(i,1);
+    }
+  }
+
+  // bubbles life
+  for(let i=bubbles.length-1;i>=0;i--){
+    bubbles[i].life -= dt*60;
+    bubbles[i].y -= dt*4;
+    if(bubbles[i].life <= 0) bubbles.splice(i,1);
+  }
+}
+
+// ---------- MAIN LOOP ----------
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.05, (now-last)/1000);
+  last = now;
+
+  update(dt);
+
+  ctx.clearRect(0,0,canvas.width, canvas.height);
+  // scale drawing: we want VW x VH units drawn across full canvas
+  const scaleX = W / VW;
+  const scaleY = H / VH;
+  // Use uniform scale S based on min dimension for pixel art crispness
+  // We'll override S so drawing fits
+  // Draw in virtual coords: multiply by S
+  const oldS = S;
+  S = Math.min(scaleX, scaleY);
+  // center offset
+  const ox = (W - VW*S)/2;
+  const oy = (H - VH*S)/2;
+  ctx.save();
+  ctx.translate(ox, oy);
+
+  drawBackground();
+  drawPosters();
+  drawDJ();
+  drawSinger();
+  drawAudience();
+  drawTomatoes();
+  drawBubbles();
+
+  // splats (extra) — draw a few permanent splats
+  for(let i=0;i<6;i++){
+    const sx = 140 + i*8 + Math.sin(i*3)*4;
+    const sy = 92 + (i%3)*1;
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    pxr(sx, sy, 4, 2, '#e0302a');
+    pxr(sx-1, sy+1, 6, 1, '#a01a14');
+    ctx.restore();
+  }
+
+  ctx.restore();
+  S = oldS;
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Click = spawn extra chaos
+canvas.addEventListener('click', ()=>{
+  const a = audience[Math.floor(Math.random()*audience.length)];
+  if(a){
+    a.state = Math.random()<0.5 ? 'shout' : 'tomato';
+    a.timer = 3;
+    if(a.state==='tomato'){
+      tomatoes.push({
+        x:a.x+3, y:a.y-6,
+        vx:(160-a.x)*0.025, vy:-rand(1,1.5),
+        targetX:160, targetY:70
+      });
+    }
+  }
+});
+</script>
+</body>
+</html>
+
+
+
+
+
